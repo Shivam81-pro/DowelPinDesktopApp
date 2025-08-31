@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+
+{% block title %}Inventory - Dowel Pin Management System{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1>
+                <i class="fas fa-warehouse me-2"></i>
+                Inventory Management
+            </h1>
+            <button class="btn btn-primary" onclick="openAddInventoryModal()">
+                <i class="fas fa-plus me-2"></i>
+                Add Inventory Record
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Inventory Table -->
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0">
+            <i class="fas fa-list me-2"></i>
+            All Inventory Records
+        </h5>
+    </div>
+    <div class="card-body">
+        {% if inventory %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>Record ID</th>
+                        <th>Product</th>
+                        <th>Date</th>
+                        <th>Received (kg)</th>
+                        <th>Used (kg)</th>
+                        <th>Balance (kg)</th>
+                        <th>Supplier</th>
+                        <th>Cost/kg</th>
+                        <th>Remarks</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in inventory %}
+                    <tr>
+                        <td><strong>{{ record.id }}</strong></td>
+                        <td>{{ record.product_size }}</td>
+                        <td>{{ record.date }}</td>
+                        <td class="text-success">+{{ "%.2f"|format(record.received_kg) }}</td>
+                        <td class="text-danger">-{{ "%.2f"|format(record.used_kg) }}</td>
+                        <td>
+                            <span class="badge bg-{{ 'success' if record.balance_kg > 0 else 'danger' }}">
+                                {{ "%.2f"|format(record.balance_kg) }}
+                            </span>
+                        </td>
+                        <td>{{ record.supplier or 'N/A' }}</td>
+                        <td>₹{{ "%.2f"|format(record.cost_per_kg) if record.cost_per_kg else 'N/A' }}</td>
+                        <td>{{ record.remarks or 'N/A' }}</td>
+                        <td>
+                            <button class="btn btn-sm btn-danger" onclick="deleteInventory('{{ record.id }}', '{{ record.id }}')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-4">
+            <i class="fas fa-warehouse fa-3x text-muted mb-3"></i>
+            <p class="text-muted">No inventory records found. Add your first inventory record to get started!</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Add Inventory Modal -->
+<div class="modal fade" id="addInventoryModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add Inventory Record</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="addInventoryForm">
+                    <div class="mb-3">
+                        <label class="form-label">Product *</label>
+                        <select class="form-control" name="product_id" required>
+                            <option value="">Select Product</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Date *</label>
+                        <input type="date" class="form-control" name="date" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Received (kg) *</label>
+                        <input type="number" step="0.01" class="form-control" name="received_kg" value="0" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Used (kg) *</label>
+                        <input type="number" step="0.01" class="form-control" name="used_kg" value="0" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Supplier</label>
+                        <input type="text" class="form-control" name="supplier">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Cost per KG (₹)</label>
+                        <input type="number" step="0.01" class="form-control" name="cost_per_kg">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Remarks</label>
+                        <textarea class="form-control" name="remarks" rows="2"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="addInventory()">Add Record</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Set default date to today
+document.addEventListener('DOMContentLoaded', function() {
+    const today = new Date().toISOString().split('T')[0];
+    document.querySelector('input[name="date"]').value = today;
+});
+
+function openAddInventoryModal() {
+    // Load products for dropdown
+    loadProducts();
+    new bootstrap.Modal(document.getElementById('addInventoryModal')).show();
+}
+
+function loadProducts() {
+    // Load products
+    fetch('/api/get_products')
+        .then(response => response.json())
+        .then(products => {
+            const productSelect = document.querySelector('select[name="product_id"]');
+            productSelect.innerHTML = '<option value="">Select Product</option>';
+            products.forEach(product => {
+                const option = document.createElement('option');
+                option.value = product.id;
+                option.textContent = `${product.size} - Current Stock: ${product.current_stock || 0}`;
+                productSelect.appendChild(option);
+            });
+        });
+}
+
+function addInventory() {
+    const form = document.getElementById('addInventoryForm');
+    const formData = new FormData(form);
+    const data = Object.fromEntries(formData.entries());
+    
+    fetch('/api/add_inventory', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            showAlert(result.message, 'success');
+            bootstrap.Modal.getInstance(document.getElementById('addInventoryModal')).hide();
+            form.reset();
+            // Refresh the page to show updated data
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showAlert(result.message, 'danger');
+        }
+    })
+    .catch(error => {
+        showAlert('Error adding inventory record: ' + error.message, 'danger');
+    });
+}
+
+function deleteInventory(inventoryId, inventoryIdDisplay) {
+    confirmDelete(`Are you sure you want to delete inventory record "${inventoryIdDisplay}"? This action cannot be undone.`, function() {
+        fetch(`/api/delete_inventory/${inventoryId}`, {
+            method: 'DELETE'
+        })
+        .then(response => response.json())
+        .then(result => {
+            if (result.success) {
+                showAlert(result.message, 'success');
+                // Refresh the page to show updated data
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                showAlert(result.message, 'danger');
+            }
+        })
+        .catch(error => {
+            showAlert('Error deleting inventory record: ' + error.message, 'danger');
+        });
+    });
+}
+</script>
+{% endblock %}
+

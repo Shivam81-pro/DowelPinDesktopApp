@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+
+{% block title %}Clients - Dowel Pin Management System{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1>
+                <i class="fas fa-users me-2"></i>
+                Clients Management
+            </h1>
+            <button class="btn btn-primary" onclick="openAddClientModal()">
+                <i class="fas fa-plus me-2"></i>
+                Add New Client
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Clients Table -->
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0">
+            <i class="fas fa-list me-2"></i>
+            All Clients
+        </h5>
+    </div>
+    <div class="card-body">
+        {% if clients %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>Client ID</th>
+                        <th>Name</th>
+                        <th>Phone</th>
+                        <th>Email</th>
+                        <th>Address</th>
+                        <th>GST Number</th>
+                        <th>Credit Limit</th>
+                        <th>Created Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for client in clients %}
+                    <tr>
+                        <td><strong>{{ client.id }}</strong></td>
+                        <td>{{ client.name }}</td>
+                        <td>{{ client.phone or 'N/A' }}</td>
+                        <td>{{ client.email or 'N/A' }}</td>
+                        <td>{{ client.address or 'N/A' }}</td>
+                        <td>{{ client.gst_number or 'N/A' }}</td>
+                        <td>₹{{ "%.2f"|format(client.credit_limit) }}</td>
+                        <td>{{ client.created_date }}</td>
+                        <td>
+                            <button class="btn btn-sm btn-danger" onclick="deleteClient('{{ client.id }}', '{{ client.name }}')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-4">
+            <i class="fas fa-users fa-3x text-muted mb-3"></i>
+            <p class="text-muted">No clients found. Add your first client to get started!</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Add Client Modal -->
+<div class="modal fade" id="addClientModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add New Client</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="addClientForm">
+                    <div class="mb-3">
+                        <label class="form-label">Client Name *</label>
+                        <input type="text" class="form-control" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Phone Number</label>
+                        <input type="tel" class="form-control" name="phone">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Email Address</label>
+                        <input type="email" class="form-control" name="email">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Address</label>
+                        <textarea class="form-control" name="address" rows="2"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">GST Number</label>
+                        <input type="text" class="form-control" name="gst_number">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Credit Limit (₹)</label>
+                        <input type="number" class="form-control" name="credit_limit" value="100000">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="addClient()">Add Client</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openAddClientModal() {
+    new bootstrap.Modal(document.getElementById('addClientModal')).show();
+}
+
+function addClient() {
+    const form = document.getElementById('addClientForm');
+    const formData = new FormData(form);
+    const data = Object.fromEntries(formData.entries());
+    
+    fetch('/api/add_client', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(result => {
+        if (result.success) {
+            showAlert(result.message, 'success');
+            bootstrap.Modal.getInstance(document.getElementById('addClientModal')).hide();
+            form.reset();
+            // Refresh the page to show updated data
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showAlert(result.message, 'danger');
+        }
+    })
+    .catch(error => {
+        showAlert('Error adding client: ' + error.message, 'danger');
+    });
+}
+
+function deleteClient(clientId, clientName) {
+    confirmDelete(`Are you sure you want to delete client "${clientName}"? This action cannot be undone.`, function() {
+        fetch(`/api/delete_client/${clientId}`, {
+            method: 'DELETE'
+        })
+        .then(response => response.json())
+        .then(result => {
+            if (result.success) {
+                showAlert(result.message, 'success');
+                // Refresh the page to show updated data
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                showAlert(result.message, 'danger');
+            }
+        })
+        .catch(error => {
+            showAlert('Error deleting client: ' + error.message, 'danger');
+        });
+    });
+}
+</script>
+{% endblock %}
+
