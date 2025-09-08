@@ -97,6 +97,7 @@
             </div>
             <div class="modal-body">
                 <form id="addOrderForm">
+                    <div class="alert alert-danger d-none form-errors" role="alert"></div>
                     <div class="mb-3">
                         <label class="form-label">Client *</label>
                         <select class="form-control" name="client_id" required>
@@ -149,6 +150,7 @@ document.addEventListener('DOMContentLoaded', function() {
 function openAddOrderModal() {
     // Load clients and products for dropdowns
     loadClientsAndProducts();
+    clearModalError('addOrderModal');
     new bootstrap.Modal(document.getElementById('addOrderModal')).show();
 }
 
@@ -186,6 +188,7 @@ function addOrder() {
     const form = document.getElementById('addOrderForm');
     const formData = new FormData(form);
     const data = Object.fromEntries(formData.entries());
+    clearModalError('addOrderModal');
     
     // Add order date
     data.order_date = new Date().toISOString().split('T')[0];
@@ -197,20 +200,23 @@ function addOrder() {
         },
         body: JSON.stringify(data)
     })
-    .then(response => response.json())
+    .then(async response => {
+        const result = await response.json();
+        return { ok: response.ok, result };
+    })
     .then(result => {
-        if (result.success) {
-            showAlert(result.message, 'success');
+        if (result.ok && result.result.success) {
+            showAlert(result.result.message, 'success');
             bootstrap.Modal.getInstance(document.getElementById('addOrderModal')).hide();
             form.reset();
             // Refresh the page to show updated data
             setTimeout(() => location.reload(), 1000);
         } else {
-            showAlert(result.message, 'danger');
+            showModalError('addOrderModal', result.result && result.result.message ? result.result.message : 'Invalid input');
         }
     })
     .catch(error => {
-        showAlert('Error creating order: ' + error.message, 'danger');
+        showModalError('addOrderModal', 'Error creating order: ' + error.message);
     });
 }
 

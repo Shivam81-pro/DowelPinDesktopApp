@@ -283,6 +283,25 @@
             }, 5000);
         }
         
+        // Show error inside a specific modal (so it isn't hidden behind backdrop)
+        function showModalError(modalId, message) {
+            const modal = document.getElementById(modalId);
+            if (!modal) { return showAlert(message, 'danger'); }
+            const errorBox = modal.querySelector('.form-errors');
+            if (!errorBox) { return showAlert(message, 'danger'); }
+            errorBox.classList.remove('d-none');
+            errorBox.textContent = message;
+        }
+        function clearModalError(modalId) {
+            const modal = document.getElementById(modalId);
+            if (!modal) return;
+            const errorBox = modal.querySelector('.form-errors');
+            if (errorBox) {
+                errorBox.classList.add('d-none');
+                errorBox.textContent = '';
+            }
+        }
+        
         function confirmDelete(message, callback) {
             if (confirm(message)) {
                 callback();

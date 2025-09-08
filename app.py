@@ -410,6 +410,7 @@ def add_client():
         address = (data.get('address') or '').strip()
         phone = (data.get('phone') or '').strip()
         gst = (data.get('gst_number') or '').strip()
+        email = (data.get('email') or '').strip()
 
         # Name and Address: Max 250 characters each
         if not name:
@@ -427,6 +428,9 @@ def add_client():
         # GST: Exactly 15 alphanumeric characters (if provided)
         if gst and (len(gst) != 15 or not gst.isalnum()):
             return jsonify({'success': False, 'message': 'GST number must be exactly 15 alphanumeric characters'}), 400
+        # Email must contain '@' (if provided)
+        if email and ('@' not in email):
+            return jsonify({'success': False, 'message': "Email must contain '@'"}), 400
         client_id = get_next_id('C', 3)
         
         conn = get_db_connection()
@@ -434,7 +438,7 @@ def add_client():
         cursor.execute('''
             INSERT INTO clients (id, name, phone, email, address, gst_number, credit_limit, created_date)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ''', (client_id, name, phone, data.get('email'), address, 
+        ''', (client_id, name, phone, email, address, 
               gst, data.get('credit_limit', 0), date.today().isoformat()))
         conn.commit()
         conn.close()
@@ -541,6 +545,7 @@ def add_worker():
         name = (data.get('name') or '').strip()
         address = (data.get('address') or '').strip()
         phone = (data.get('phone') or '').strip()
+        email = (data.get('email') or '').strip()
         if not name:
             return jsonify({'success': False, 'message': 'Name is required'}), 400
         if len(name) > 250:
@@ -550,6 +555,9 @@ def add_worker():
             return jsonify({'success': False, 'message': 'Address is required'}), 400
         if phone and (not phone.isdigit() or len(phone) != 10):
             return jsonify({'success': False, 'message': 'Phone number must be exactly 10 digits'}), 400
+        # Email must contain '@' (if provided)
+        if email and ('@' not in email):
+            return jsonify({'success': False, 'message': "Email must contain '@'"}), 400
         worker_id = get_next_id('W', 3)
         
         conn = get_db_connection()
@@ -557,7 +565,7 @@ def add_worker():
         cursor.execute('''
             INSERT INTO workers (id, name, phone, email, address, hourly_rate, join_date, department)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ''', (worker_id, name, phone, data.get('email'), address, 
+        ''', (worker_id, name, phone, email, address, 
               data['hourly_rate'], data['join_date'], data['department']))
         conn.commit()
         conn.close()

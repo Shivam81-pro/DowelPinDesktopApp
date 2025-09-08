@@ -89,6 +89,7 @@
             </div>
             <div class="modal-body">
                 <form id="addInventoryForm">
+                    <div class="alert alert-danger d-none form-errors" role="alert"></div>
                     <div class="mb-3">
                         <label class="form-label">Product *</label>
                         <select class="form-control" name="product_id" required>
@@ -141,6 +142,7 @@ document.addEventListener('DOMContentLoaded', function() {
 function openAddInventoryModal() {
     // Load products for dropdown
     loadProducts();
+    clearModalError('addInventoryModal');
     new bootstrap.Modal(document.getElementById('addInventoryModal')).show();
 }
 
@@ -164,6 +166,7 @@ function addInventory() {
     const form = document.getElementById('addInventoryForm');
     const formData = new FormData(form);
     const data = Object.fromEntries(formData.entries());
+    clearModalError('addInventoryModal');
     
     fetch('/api/add_inventory', {
         method: 'POST',
@@ -172,20 +175,23 @@ function addInventory() {
         },
         body: JSON.stringify(data)
     })
-    .then(response => response.json())
+    .then(async response => {
+        const result = await response.json();
+        return { ok: response.ok, result };
+    })
     .then(result => {
-        if (result.success) {
-            showAlert(result.message, 'success');
+        if (result.ok && result.result.success) {
+            showAlert(result.result.message, 'success');
             bootstrap.Modal.getInstance(document.getElementById('addInventoryModal')).hide();
             form.reset();
             // Refresh the page to show updated data
             setTimeout(() => location.reload(), 1000);
         } else {
-            showAlert(result.message, 'danger');
+            showModalError('addInventoryModal', result.result && result.result.message ? result.result.message : 'Invalid input');
         }
     })
     .catch(error => {
-        showAlert('Error adding inventory record: ' + error.message, 'danger');
+        showModalError('addInventoryModal', 'Error adding inventory record: ' + error.message);
     });
 }
 
