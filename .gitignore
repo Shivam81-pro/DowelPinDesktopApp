@@ -36,6 +36,11 @@ ENV/
 *.swp
 *.swo
 
+# Node / Electron
+node_modules/
+dist/
+out/
+
 # OS
 .DS_Store
 Thumbs.db

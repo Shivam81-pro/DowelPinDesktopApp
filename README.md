@@ -72,6 +72,33 @@ A comprehensive web-based management system for dowel pin manufacturing business
 4. **Access the application**
    Open your browser and navigate to `http://localhost:5000`
 
+## Desktop App (Electron)
+
+### Prerequisites
+- Node.js 18+
+- Python 3.10+
+
+### Install desktop dependencies
+```bash
+npm install
+```
+
+### Run the desktop app (development)
+```bash
+npm run start
+```
+This starts Flask on `127.0.0.1:5010` and opens the Electron window.
+
+### Build installers
+```bash
+npm run dist
+```
+Installers will be generated per-platform (Windows: NSIS, macOS: DMG, Linux: AppImage).
+
+Notes:
+- Electron starts Flask with env vars `ELECTRON=1` and `FLASK_PORT=5010`.
+- Ensure your system `python` (or `python3`) runs the app; adjust `electron/main.js` if needed.
+
 ## Database Structure
 
 The system uses SQLite3 with the following tables:

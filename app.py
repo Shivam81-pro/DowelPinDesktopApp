@@ -1,4 +1,5 @@
-from flask import Flask, render_template, request, jsonify, redirect, url_for, flash
+from flask import Flask, render_template, request, jsonify, redirect, url_for, flash, session
+
 import sqlite3
 import uuid
 from datetime import datetime, date, timedelta
@@ -96,6 +97,18 @@ def init_db():
     conn.commit()
     conn.close()
 
+def ensure_schema_upgrades():
+    """Perform non-destructive schema upgrades (e.g., new columns)."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    # Add material column to products if missing
+    cursor.execute("PRAGMA table_info(products)")
+    cols = [row[1] for row in cursor.fetchall()]
+    if 'material' not in cols:
+        cursor.execute("ALTER TABLE products ADD COLUMN material TEXT")
+        conn.commit()
+    conn.close()
+
 def insert_sample_data():
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -123,18 +136,18 @@ def insert_sample_data():
     
     # Sample products
     products = [
-        ("P001", "3x2", 0.25, 120.0, 100, 500, "Steel Corp"),
-        ("P002", "3x3", 0.35, 130.0, 150, 300, "Metal Supply"),
-        ("P003", "4x2", 0.30, 125.0, 200, 400, "Industrial Metals"),
-        ("P004", "4x3", 0.40, 135.0, 120, 250, "Quality Steel"),
-        ("P005", "5x2", 0.35, 130.0, 180, 350, "Steel Corp")
+        ("P001", "3x2", 0.25, 120.0, 100, 500, "Steel Corp", "Alloy Steel"),
+        ("P002", "3x3", 0.35, 130.0, 150, 300, "Metal Supply", "Carbon Steel"),
+        ("P003", "4x2", 0.30, 125.0, 200, 400, "Industrial Metals", "Stainless Steel"),
+        ("P004", "4x3", 0.40, 135.0, 120, 250, "Quality Steel", "Tool Steel"),
+        ("P005", "5x2", 0.35, 130.0, 180, 350, "Steel Corp", "Alloy Steel")
     ]
     
     for product in products:
         cursor.execute('''
-            INSERT INTO products (id, size, weight_per_piece, price_per_kg, min_stock, current_stock, supplier, created_date)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ''', (product[0], product[1], product[2], product[3], product[4], product[5], product[6], date.today().isoformat()))
+            INSERT INTO products (id, size, weight_per_piece, price_per_kg, min_stock, current_stock, supplier, material, created_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (product[0], product[1], product[2], product[3], product[4], product[5], product[6], product[7], date.today().isoformat()))
     
     # Sample workers
     workers = [
@@ -199,12 +212,76 @@ def insert_sample_data():
     conn.commit()
     conn.close()
 
+def is_logged_in() -> bool:
+    return bool(session.get('is_admin'))
+
+def get_next_id(prefix: str, pad_width: int = 3) -> str:
+    """Return next monotonically increasing ID like C001, W012 based on existing IDs."""
+    table_map = {
+        'C': 'clients',
+        'W': 'workers',
+        'P': 'products',
+        'O': 'orders',
+        'I': 'inventory',
+    }
+    table = table_map.get(prefix)
+    if not table:
+        raise ValueError('Unsupported prefix')
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(f"SELECT id FROM {table} WHERE id LIKE ?", (f"{prefix}%",))
+    rows = cursor.fetchall()
+    conn.close()
+    max_num = 0
+    for r in rows:
+        rid = r['id']
+        if rid and rid.startswith(prefix):
+            suffix = rid[len(prefix):]
+            if suffix.isdigit():
+                max_num = max(max_num, int(suffix))
+    next_num = max_num + 1
+    return f"{prefix}{str(next_num).zfill(pad_width)}"
+
+def require_login():
+    if not is_logged_in():
+        return redirect(url_for('login', next=request.path))
+    return None
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    # Simple predefined credentials
+    ADMIN_USERNAME = 'admin'
+    ADMIN_PASSWORD = 'admin@123'
+
+    if request.method == 'POST':
+        username = request.form.get('username', '').strip()
+        password = request.form.get('password', '')
+        if username == ADMIN_USERNAME and password == ADMIN_PASSWORD:
+            session['is_admin'] = True
+            flash('Login successful', 'success')
+            dest = request.args.get('next') or url_for('dashboard')
+            return redirect(dest)
+        flash('Invalid username or password', 'danger')
+        return redirect(url_for('login'))
+    return render_template('login.html')
+
+@app.route('/logout')
+def logout():
+    session.clear()
+    flash('Logged out', 'info')
+    return redirect(url_for('login'))
+
 @app.route('/')
 def index():
+    if not is_logged_in():
+        return redirect(url_for('login'))
     return render_template('index.html')
 
 @app.route('/dashboard')
 def dashboard():
+    guard = require_login()
+    if guard:
+        return guard
     conn = get_db_connection()
     cursor = conn.cursor()
     
@@ -254,6 +331,9 @@ def dashboard():
 
 @app.route('/clients')
 def clients():
+    guard = require_login()
+    if guard:
+        return guard
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('SELECT * FROM clients ORDER BY name')
@@ -263,6 +343,9 @@ def clients():
 
 @app.route('/workers')
 def workers():
+    guard = require_login()
+    if guard:
+        return guard
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('SELECT * FROM workers ORDER BY name')
@@ -272,6 +355,9 @@ def workers():
 
 @app.route('/orders')
 def orders():
+    guard = require_login()
+    if guard:
+        return guard
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('''
@@ -287,6 +373,9 @@ def orders():
 
 @app.route('/products')
 def products():
+    guard = require_login()
+    if guard:
+        return guard
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('SELECT * FROM products ORDER BY size')
@@ -296,6 +385,9 @@ def products():
 
 @app.route('/inventory')
 def inventory():
+    guard = require_login()
+    if guard:
+        return guard
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('''
@@ -313,15 +405,37 @@ def inventory():
 def add_client():
     try:
         data = request.get_json()
-        client_id = f"C{str(uuid.uuid4())[:8].upper()}"
+        # Validation rules
+        name = (data.get('name') or '').strip()
+        address = (data.get('address') or '').strip()
+        phone = (data.get('phone') or '').strip()
+        gst = (data.get('gst_number') or '').strip()
+
+        # Name and Address: Max 250 characters each
+        if not name:
+            return jsonify({'success': False, 'message': 'Name is required'}), 400
+        if len(name) > 250:
+            return jsonify({'success': False, 'message': 'Name must be at most 250 characters'}), 400
+        # Address required
+        if not address:
+            return jsonify({'success': False, 'message': 'Address is required'}), 400
+
+        # Phone: Exactly 10 digits (if provided)
+        if phone and (not phone.isdigit() or len(phone) != 10):
+            return jsonify({'success': False, 'message': 'Phone number must be exactly 10 digits'}), 400
+
+        # GST: Exactly 15 alphanumeric characters (if provided)
+        if gst and (len(gst) != 15 or not gst.isalnum()):
+            return jsonify({'success': False, 'message': 'GST number must be exactly 15 alphanumeric characters'}), 400
+        client_id = get_next_id('C', 3)
         
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute('''
             INSERT INTO clients (id, name, phone, email, address, gst_number, credit_limit, created_date)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ''', (client_id, data['name'], data['phone'], data['email'], data['address'], 
-              data['gst_number'], data['credit_limit'], date.today().isoformat()))
+        ''', (client_id, name, phone, data.get('email'), address, 
+              gst, data.get('credit_limit', 0), date.today().isoformat()))
         conn.commit()
         conn.close()
         
@@ -329,18 +443,121 @@ def add_client():
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)})
 
+@app.route('/reports')
+def reports():
+    guard = require_login()
+    if guard:
+        return guard
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    summary = {}
+    # Summary cards
+    cursor.execute('SELECT COUNT(*) FROM clients')
+    summary['total_clients'] = cursor.fetchone()[0]
+    cursor.execute('SELECT COUNT(*), COALESCE(SUM(total_amount),0) FROM orders')
+    row = cursor.fetchone()
+    summary['total_orders'] = row[0]
+    summary['total_revenue'] = row[1]
+    cursor.execute('SELECT COUNT(*) FROM inventory')
+    summary['total_inventory'] = cursor.fetchone()[0]
+
+    # Revenue over time (by month)
+    cursor.execute("""
+        SELECT strftime('%Y-%m', order_date) as ym, COALESCE(SUM(total_amount),0)
+        FROM orders
+        GROUP BY ym
+        ORDER BY ym
+    """)
+    revenue_series = cursor.fetchall()
+
+    # Order status distribution
+    cursor.execute("SELECT status, COUNT(*) FROM orders GROUP BY status")
+    status_dist = cursor.fetchall()
+
+    # Inventory usage (received vs used by month)
+    cursor.execute("""
+        SELECT strftime('%Y-%m', date) as ym,
+               COALESCE(SUM(received_kg),0),
+               COALESCE(SUM(used_kg),0)
+        FROM inventory
+        GROUP BY ym
+        ORDER BY ym
+    """)
+    inventory_series = cursor.fetchall()
+
+    # Recent orders
+    cursor.execute('''
+        SELECT o.id, c.name as client_name, o.total_amount, o.status, o.order_date
+        FROM orders o
+        JOIN clients c ON c.id = o.client_id
+        ORDER BY o.order_date DESC
+        LIMIT 10
+    ''')
+    recent_orders = cursor.fetchall()
+
+    # Low stock products
+    cursor.execute('''
+        SELECT id, size, current_stock, min_stock
+        FROM products
+        WHERE current_stock <= min_stock
+        ORDER BY current_stock ASC
+        LIMIT 10
+    ''')
+    low_stock = cursor.fetchall()
+    conn.close()
+
+    return render_template(
+        'reports.html',
+        summary=summary,
+        revenue_series=revenue_series,
+        status_dist=status_dist,
+        inventory_series=inventory_series,
+        recent_orders=recent_orders,
+        low_stock=low_stock
+    )
+
+@app.route('/api/reports/export.csv')
+def export_reports_csv():
+    guard = require_login()
+    if guard:
+        return guard
+    # Simple CSV export of low stock products
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute('SELECT id, size, current_stock, min_stock FROM products WHERE current_stock <= min_stock')
+    rows = cursor.fetchall()
+    conn.close()
+    csv_lines = ["product_id,size,current_stock,min_stock"]
+    for r in rows:
+        csv_lines.append(f"{r['id']},{r['size']},{r['current_stock']},{r['min_stock']}")
+    csv_data = "\n".join(csv_lines)
+    return app.response_class(csv_data, mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=low_stock.csv'})
+
 @app.route('/api/add_worker', methods=['POST'])
 def add_worker():
     try:
         data = request.get_json()
-        worker_id = f"W{str(uuid.uuid4())[:8].upper()}"
+        # Validation
+        name = (data.get('name') or '').strip()
+        address = (data.get('address') or '').strip()
+        phone = (data.get('phone') or '').strip()
+        if not name:
+            return jsonify({'success': False, 'message': 'Name is required'}), 400
+        if len(name) > 250:
+            return jsonify({'success': False, 'message': 'Name must be at most 250 characters'}), 400
+        # Address required
+        if not address:
+            return jsonify({'success': False, 'message': 'Address is required'}), 400
+        if phone and (not phone.isdigit() or len(phone) != 10):
+            return jsonify({'success': False, 'message': 'Phone number must be exactly 10 digits'}), 400
+        worker_id = get_next_id('W', 3)
         
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute('''
             INSERT INTO workers (id, name, phone, email, address, hourly_rate, join_date, department)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ''', (worker_id, data['name'], data['phone'], data['email'], data['address'], 
+        ''', (worker_id, name, phone, data.get('email'), address, 
               data['hourly_rate'], data['join_date'], data['department']))
         conn.commit()
         conn.close()
@@ -353,15 +570,25 @@ def add_worker():
 def add_product():
     try:
         data = request.get_json()
-        product_id = f"P{str(uuid.uuid4())[:8].upper()}"
+        product_id = get_next_id('P', 3)
+        # Required fields
+        size = (data.get('size') or '').strip()
+        supplier = (data.get('supplier') or '').strip()
+        material = (data.get('material') or '').strip()
+        if not size:
+            return jsonify({'success': False, 'message': 'Size is required'}), 400
+        if not supplier:
+            return jsonify({'success': False, 'message': 'Supplier is required'}), 400
+        if not material:
+            return jsonify({'success': False, 'message': 'Material is required'}), 400
         
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute('''
-            INSERT INTO products (id, size, weight_per_piece, price_per_kg, min_stock, current_stock, supplier, created_date)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ''', (product_id, data['size'], data['weight_per_piece'], data['price_per_kg'], 
-              data['min_stock'], 0, data['supplier'], date.today().isoformat()))
+            INSERT INTO products (id, size, weight_per_piece, price_per_kg, min_stock, current_stock, supplier, material, created_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (product_id, size, data['weight_per_piece'], data['price_per_kg'], 
+              data['min_stock'], 0, supplier, material, date.today().isoformat()))
         conn.commit()
         conn.close()
         
@@ -373,26 +600,50 @@ def add_product():
 def add_order():
     try:
         data = request.get_json()
-        order_id = f"O{str(uuid.uuid4())[:8].upper()}"
+        order_id = get_next_id('O', 3)
+        # Required validations
+        client_id = (data.get('client_id') or '').strip()
+        product_id = (data.get('product_id') or '').strip()
+        quantity = data.get('quantity')
+        order_date = (data.get('order_date') or '').strip()
+        due_date = (data.get('due_date') or '').strip() if data.get('due_date') else None
+        priority = (data.get('priority') or 'Normal').strip()
+
+        if not client_id:
+            return jsonify({'success': False, 'message': 'Client is required'}), 400
+        if not product_id:
+            return jsonify({'success': False, 'message': 'Product is required'}), 400
+        try:
+            quantity = int(quantity)
+        except Exception:
+            return jsonify({'success': False, 'message': 'Quantity must be a number'}), 400
+        if quantity <= 0:
+            return jsonify({'success': False, 'message': 'Quantity must be greater than 0'}), 400
+        if not order_date:
+            return jsonify({'success': False, 'message': 'Order date is required'}), 400
+        # Normalize priority
+        allowed_priorities = {'Low','Normal','High','Urgent'}
+        if priority not in allowed_priorities:
+            priority = 'Normal'
         
         conn = get_db_connection()
         cursor = conn.cursor()
         
         # Get product details
-        cursor.execute("SELECT weight_per_piece, price_per_kg FROM products WHERE id = ?", (data['product_id'],))
+        cursor.execute("SELECT weight_per_piece, price_per_kg FROM products WHERE id = ?", (product_id,))
         product_data = cursor.fetchone()
         if product_data:
             weight_per_piece, price_per_kg = product_data
-            weight_kg = weight_per_piece * data['quantity']
+            weight_kg = weight_per_piece * quantity
             total_amount = weight_kg * price_per_kg
             
             cursor.execute('''
                 INSERT INTO orders (id, client_id, product_id, quantity, weight_kg, price_per_kg, 
                                  total_amount, status, order_date, due_date, priority)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (order_id, data['client_id'], data['product_id'], data['quantity'], 
-                  weight_kg, price_per_kg, total_amount, 'Pending', data['order_date'], 
-                  data['due_date'], data['priority']))
+            ''', (order_id, client_id, product_id, quantity, 
+                  weight_kg, price_per_kg, total_amount, 'Pending', order_date, 
+                  due_date, priority))
             conn.commit()
             conn.close()
             
@@ -406,7 +657,7 @@ def add_order():
 def add_inventory():
     try:
         data = request.get_json()
-        inventory_id = f"I{str(uuid.uuid4())[:8].upper()}"
+        inventory_id = get_next_id('I', 3)
         
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -557,5 +808,8 @@ def get_products():
 
 if __name__ == '__main__':
     init_db()
+    ensure_schema_upgrades()
     insert_sample_data()
-    app.run(debug=True)
+    port = int(os.environ.get('FLASK_PORT', '5000'))
+    debug = os.environ.get('FLASK_DEBUG', '1') == '1' and not os.environ.get('ELECTRON')
+    app.run(host='127.0.0.1', port=port, debug=debug)
