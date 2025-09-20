@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+{% block title %}Reports & Analytics{% endblock %}
+{% block content %}
+<h1 class="mb-4"><i class="fas fa-chart-line me-2"></i>Reports & Analytics</h1>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form class="row g-3">
+      <div class="col-md-3">
+        <label class="form-label">Date From</label>
+        <input type="date" class="form-control" id="fromDate" value="{{ from_date or '' }}">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Date To</label>
+        <input type="date" class="form-control" id="toDate" value="{{ to_date or '' }}">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Status</label>
+        <select class="form-control" id="statusFilter">
+          <option value="">All</option>
+          <option value="Pending" {{ 'selected' if status_filter == 'Pending' else '' }}>Pending</option>
+          <option value="In Progress" {{ 'selected' if status_filter == 'In Progress' else '' }}>In Progress</option>
+          <option value="Completed" {{ 'selected' if status_filter == 'Completed' else '' }}>Completed</option>
+          <option value="Cancelled" {{ 'selected' if status_filter == 'Cancelled' else '' }}>Cancelled</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex align-items-end">
+        <button type="button" class="btn btn-primary me-2" onclick="applyFilters()"><i class="fas fa-filter me-1"></i>Apply</button>
+        <button type="button" class="btn btn-secondary me-2" onclick="resetFilters()"><i class="fas fa-undo me-1"></i>Reset</button>
+        <a class="btn btn-success me-2" href="/api/reports/export.csv" id="csvExportLink"><i class="fas fa-file-csv me-1"></i>Export CSV</a>
+        <a class="btn btn-danger" href="/api/reports/export.pdf" id="pdfExportLink"><i class="fas fa-file-pdf me-1"></i>Export PDF</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row mb-4">
+  <div class="col-md-3"><div class="stats-card"><h3>{{ summary.total_clients }}</h3><p>Total Clients</p></div></div>
+  <div class="col-md-3"><div class="stats-card"><h3>{{ summary.total_orders }}</h3><p>Total Orders</p></div></div>
+  <div class="col-md-3"><div class="stats-card"><h3>₹{{ '%.0f'|format(summary.total_revenue) }}</h3><p>Total Revenue</p></div></div>
+  <div class="col-md-3"><div class="stats-card"><h3>{{ summary.total_inventory }}</h3><p>Inventory Records</p></div></div>
+</div>
+
+<div class="row mb-4">
+  <div class="col-md-6">
+    <div class="card"><div class="card-header">Revenue Over Time</div><div class="card-body">
+      <canvas id="revenueChart" height="120"></canvas>
+    </div></div>
+  </div>
+  <div class="col-md-6">
+    <div class="card"><div class="card-header">Order Status Distribution</div><div class="card-body">
+      <canvas id="statusChart" height="120"></canvas>
+    </div></div>
+  </div>
+</div>
+
+<div class="row mb-4">
+  <div class="col-md-12">
+    <div class="card"><div class="card-header">Inventory Usage</div><div class="card-body">
+      <canvas id="inventoryChart" height="120"></canvas>
+    </div></div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header">Recent Orders</div>
+      <div class="card-body table-responsive">
+        <table class="table table-sm">
+          <thead><tr><th>Order</th><th>Client</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+          <tbody>
+            {% for o in recent_orders %}
+            <tr>
+              <td>{{ o.id }}</td>
+              <td>{{ o.client_name }}</td>
+              <td>₹{{ '%.0f'|format(o.total_amount) }}</td>
+              <td>{{ o.status }}</td>
+              <td>{{ o.order_date }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header">Low Stock Products</div>
+      <div class="card-body table-responsive">
+        <table class="table table-sm">
+          <thead><tr><th>ID</th><th>Size</th><th>Stock</th><th>Min</th></tr></thead>
+          <tbody>
+            {% for p in low_stock %}
+            <tr>
+              <td>{{ p.id }}</td>
+              <td>{{ p.size }}</td>
+              <td>{{ p.current_stock }}</td>
+              <td>{{ p.min_stock }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+let revenueChart, statusChart, inventoryChart;
+
+// Initialize charts with data
+function initializeCharts() {
+    const revenueLabels = {{ revenue_series|map(attribute=0)|list|tojson }};
+    const revenueData = {{ revenue_series|map(attribute=1)|list|tojson }};
+    const statusLabels = {{ status_dist|map(attribute=0)|list|tojson }};
+    const statusData = {{ status_dist|map(attribute=1)|list|tojson }};
+    const invLabels = {{ inventory_series|map(attribute=0)|list|tojson }};
+    const invReceived = {{ inventory_series|map(attribute=1)|list|tojson }};
+    const invUsed = {{ inventory_series|map(attribute=2)|list|tojson }};
+
+    // Revenue Chart
+    const revenueCtx = document.getElementById('revenueChart').getContext('2d');
+    revenueChart = new Chart(revenueCtx, {
+        type: 'line',
+        data: {
+            labels: revenueLabels,
+            datasets: [{
+                label: 'Revenue (₹)',
+                data: revenueData,
+                borderColor: '#3498db',
+                backgroundColor: 'rgba(52,152,219,0.3)',
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: function(value) {
+                            return '₹' + value.toLocaleString();
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    // Status Chart
+    const statusCtx = document.getElementById('statusChart').getContext('2d');
+    statusChart = new Chart(statusCtx, {
+        type: 'doughnut',
+        data: {
+            labels: statusLabels,
+            datasets: [{
+                data: statusData,
+                backgroundColor: ['#f1c40f', '#3498db', '#2ecc71', '#e74c3c']
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            }
+        }
+    });
+
+    // Inventory Chart
+    const inventoryCtx = document.getElementById('inventoryChart').getContext('2d');
+    inventoryChart = new Chart(inventoryCtx, {
+        type: 'bar',
+        data: {
+            labels: invLabels,
+            datasets: [{
+                label: 'Received (kg)',
+                data: invReceived,
+                backgroundColor: '#2ecc71'
+            }, {
+                label: 'Used (kg)',
+                data: invUsed,
+                backgroundColor: '#e74c3c'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+}
+
+function applyFilters() {
+    const fromDate = document.getElementById('fromDate').value;
+    const toDate = document.getElementById('toDate').value;
+    const status = document.getElementById('statusFilter').value;
+    
+    // Update export links with filters
+    const csvLink = document.getElementById('csvExportLink');
+    const pdfLink = document.getElementById('pdfExportLink');
+    
+    let params = [];
+    if (fromDate) params.push(`from_date=${fromDate}`);
+    if (toDate) params.push(`to_date=${toDate}`);
+    if (status) params.push(`status=${status}`);
+    
+    const queryString = params.length > 0 ? '?' + params.join('&') : '';
+    csvLink.href = '/api/reports/export.csv' + queryString;
+    pdfLink.href = '/api/reports/export.pdf' + queryString;
+    
+    // Reload page with filters
+    const currentUrl = new URL(window.location);
+    if (fromDate) currentUrl.searchParams.set('from_date', fromDate);
+    else currentUrl.searchParams.delete('from_date');
+    if (toDate) currentUrl.searchParams.set('to_date', toDate);
+    else currentUrl.searchParams.delete('to_date');
+    if (status) currentUrl.searchParams.set('status', status);
+    else currentUrl.searchParams.delete('status');
+    
+    window.location.href = currentUrl.toString();
+}
+
+function resetFilters() {
+    document.getElementById('fromDate').value = '';
+    document.getElementById('toDate').value = '';
+    document.getElementById('statusFilter').value = '';
+    
+    // Reset export links
+    document.getElementById('csvExportLink').href = '/api/reports/export.csv';
+    document.getElementById('pdfExportLink').href = '/api/reports/export.pdf';
+    
+    // Reload page without filters
+    window.location.href = window.location.pathname;
+}
+
+// Initialize charts when page loads
+document.addEventListener('DOMContentLoaded', function() {
+    initializeCharts();
+    
+    // Set current filter values from URL
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('from_date')) {
+        document.getElementById('fromDate').value = urlParams.get('from_date');
+    }
+    if (urlParams.get('to_date')) {
+        document.getElementById('toDate').value = urlParams.get('to_date');
+    }
+    if (urlParams.get('status')) {
+        document.getElementById('statusFilter').value = urlParams.get('status');
+    }
+});
+</script>
+{% endblock %}
+

@@ -1,0 +1,43 @@
+{
+  "name": "dowel-pin-management-desktop",
+  "version": "1.0.0",
+  "description": "Electron desktop wrapper for Dowel Pin Management System (Flask)",
+  "main": "electron/main.js",
+  "scripts": {
+    "postinstall": "electron-builder install-app-deps",
+    "start": "cross-env ELECTRON=1 FLASK_PORT=5010 electron .",
+    "dev": "concurrently \"cross-env ELECTRON=1 FLASK_PORT=5010 electron .\"",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "build": {
+    "appId": "com.dowelpin.app",
+    "productName": "Dowel Pin Management",
+    "files": [
+      "electron/**/*",
+      "app.py",
+      "templates/**/*",
+      "dowel_pin_system.db",
+      "requirements.txt"
+    ],
+    "extraResources": [
+      {
+        "from": "dowel_pin_system.db",
+        "to": "dowel_pin_system.db"
+      }
+    ],
+    "win": { "target": ["nsis"], "icon": "electron/icons/win/icon.ico" },
+    "mac": { "target": ["dmg"], "icon": "electron/icons/mac/icon.icns" },
+    "linux": { "target": ["AppImage"], "icon": "electron/icons/png" }
+  },
+  "dependencies": {
+    "axios": "^1.7.7",
+    "cross-env": "^7.0.3",
+    "electron-store": "^8.2.0"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "electron": "^30.0.0",
+    "electron-builder": "^24.12.0"
+  }
+}
