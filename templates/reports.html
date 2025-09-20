@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Reports & Analytics{% endblock %}
 {% block content %}
-<h1 class="mb-4"><i class="fas fa-chart-line me-2"></i>Reports & Analytics</h1>
+<h1 class="mb-4"><i class="fas fa-chart-line me-2"></i>Reports & Analytics <span id="refreshIndicator" class="badge bg-success ms-2" style="display: none;"><i class="fas fa-sync-alt fa-spin me-1"></i>Updating...</span></h1>
 
 <div class="card mb-3">
   <div class="card-body">
@@ -27,6 +27,7 @@
       <div class="col-md-3 d-flex align-items-end">
         <button type="button" class="btn btn-primary me-2" onclick="applyFilters()"><i class="fas fa-filter me-1"></i>Apply</button>
         <button type="button" class="btn btn-secondary me-2" onclick="resetFilters()"><i class="fas fa-undo me-1"></i>Reset</button>
+        <button type="button" class="btn btn-info me-2" id="refreshToggle" onclick="toggleAutoRefresh()"><i class="fas fa-sync-alt me-1"></i>Auto Refresh</button>
         <a class="btn btn-success me-2" href="/api/reports/export.csv" id="csvExportLink"><i class="fas fa-file-csv me-1"></i>Export CSV</a>
         <a class="btn btn-danger" href="/api/reports/export.pdf" id="pdfExportLink"><i class="fas fa-file-pdf me-1"></i>Export PDF</a>
       </div>
@@ -67,7 +68,7 @@
     <div class="card">
       <div class="card-header">Recent Orders</div>
       <div class="card-body table-responsive">
-        <table class="table table-sm">
+        <table class="table table-sm recent-orders">
           <thead><tr><th>Order</th><th>Client</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
           <tbody>
             {% for o in recent_orders %}
@@ -88,7 +89,7 @@
     <div class="card">
       <div class="card-header">Low Stock Products</div>
       <div class="card-body table-responsive">
-        <table class="table table-sm">
+        <table class="table table-sm low-stock">
           <thead><tr><th>ID</th><th>Size</th><th>Stock</th><th>Min</th></tr></thead>
           <tbody>
             {% for p in low_stock %}
@@ -111,6 +112,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
 let revenueChart, statusChart, inventoryChart;
+let refreshInterval;
 
 // Initialize charts with data
 function initializeCharts() {
@@ -202,6 +204,102 @@ function initializeCharts() {
     });
 }
 
+// Function to fetch updated report data
+async function fetchReportData() {
+    const fromDate = document.getElementById('fromDate').value;
+    const toDate = document.getElementById('toDate').value;
+    const status = document.getElementById('statusFilter').value;
+    
+    let params = [];
+    if (fromDate) params.push(`from_date=${fromDate}`);
+    if (toDate) params.push(`to_date=${toDate}`);
+    if (status) params.push(`status=${status}`);
+    
+    const queryString = params.length > 0 ? '?' + params.join('&') : '';
+    
+    // Show refresh indicator
+    const indicator = document.getElementById('refreshIndicator');
+    if (indicator) indicator.style.display = 'inline-block';
+    
+    try {
+        const response = await fetch('/api/reports/data' + queryString);
+        const result = await response.json();
+        
+        if (result.success) {
+            updateReportData(result.data);
+        }
+    } catch (error) {
+        console.error('Error fetching report data:', error);
+    } finally {
+        // Hide refresh indicator
+        if (indicator) indicator.style.display = 'none';
+    }
+}
+
+// Function to update all report data dynamically
+function updateReportData(data) {
+    // Update summary cards
+    document.querySelector('.stats-card:nth-child(1) h3').textContent = data.summary.total_clients;
+    document.querySelector('.stats-card:nth-child(2) h3').textContent = data.summary.total_orders;
+    document.querySelector('.stats-card:nth-child(3) h3').textContent = '₹' + Math.round(data.summary.total_revenue).toLocaleString();
+    document.querySelector('.stats-card:nth-child(4) h3').textContent = data.summary.total_inventory;
+    
+    // Update revenue chart
+    if (revenueChart) {
+        revenueChart.data.labels = data.revenue_series.map(row => row[0]);
+        revenueChart.data.datasets[0].data = data.revenue_series.map(row => row[1]);
+        revenueChart.update();
+    }
+    
+    // Update status chart
+    if (statusChart) {
+        statusChart.data.labels = data.status_dist.map(row => row[0]);
+        statusChart.data.datasets[0].data = data.status_dist.map(row => row[1]);
+        statusChart.update();
+    }
+    
+    // Update inventory chart
+    if (inventoryChart) {
+        inventoryChart.data.labels = data.inventory_series.map(row => row[0]);
+        inventoryChart.data.datasets[0].data = data.inventory_series.map(row => row[1]);
+        inventoryChart.data.datasets[1].data = data.inventory_series.map(row => row[2]);
+        inventoryChart.update();
+    }
+    
+    // Update recent orders table
+    const recentOrdersBody = document.querySelector('.recent-orders tbody');
+    if (recentOrdersBody) {
+        recentOrdersBody.innerHTML = '';
+        data.recent_orders.forEach(order => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${order[0]}</td>
+                <td>${order[1]}</td>
+                <td>₹${Math.round(order[2]).toLocaleString()}</td>
+                <td>${order[3]}</td>
+                <td>${order[4]}</td>
+            `;
+            recentOrdersBody.appendChild(row);
+        });
+    }
+    
+    // Update low stock table
+    const lowStockBody = document.querySelector('.low-stock tbody');
+    if (lowStockBody) {
+        lowStockBody.innerHTML = '';
+        data.low_stock.forEach(product => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${product[0]}</td>
+                <td>${product[1]}</td>
+                <td>${product[2]}</td>
+                <td>${product[3]}</td>
+            `;
+            lowStockBody.appendChild(row);
+        });
+    }
+}
+
 function applyFilters() {
     const fromDate = document.getElementById('fromDate').value;
     const toDate = document.getElementById('toDate').value;
@@ -220,16 +318,8 @@ function applyFilters() {
     csvLink.href = '/api/reports/export.csv' + queryString;
     pdfLink.href = '/api/reports/export.pdf' + queryString;
     
-    // Reload page with filters
-    const currentUrl = new URL(window.location);
-    if (fromDate) currentUrl.searchParams.set('from_date', fromDate);
-    else currentUrl.searchParams.delete('from_date');
-    if (toDate) currentUrl.searchParams.set('to_date', toDate);
-    else currentUrl.searchParams.delete('to_date');
-    if (status) currentUrl.searchParams.set('status', status);
-    else currentUrl.searchParams.delete('status');
-    
-    window.location.href = currentUrl.toString();
+    // Update data dynamically instead of reloading page
+    fetchReportData();
 }
 
 function resetFilters() {
@@ -241,8 +331,47 @@ function resetFilters() {
     document.getElementById('csvExportLink').href = '/api/reports/export.csv';
     document.getElementById('pdfExportLink').href = '/api/reports/export.pdf';
     
-    // Reload page without filters
-    window.location.href = window.location.pathname;
+    // Update data dynamically instead of reloading page
+    fetchReportData();
+}
+
+// Start auto-refresh mechanism
+function startAutoRefresh() {
+    // Refresh every 30 seconds
+    refreshInterval = setInterval(fetchReportData, 30000);
+    updateRefreshButton(true);
+}
+
+// Stop auto-refresh mechanism
+function stopAutoRefresh() {
+    if (refreshInterval) {
+        clearInterval(refreshInterval);
+        refreshInterval = null;
+    }
+    updateRefreshButton(false);
+}
+
+// Toggle auto-refresh
+function toggleAutoRefresh() {
+    if (refreshInterval) {
+        stopAutoRefresh();
+    } else {
+        startAutoRefresh();
+    }
+}
+
+// Update refresh button appearance
+function updateRefreshButton(isActive) {
+    const button = document.getElementById('refreshToggle');
+    if (isActive) {
+        button.classList.remove('btn-info');
+        button.classList.add('btn-success');
+        button.innerHTML = '<i class="fas fa-pause me-1"></i>Stop Auto';
+    } else {
+        button.classList.remove('btn-success');
+        button.classList.add('btn-info');
+        button.innerHTML = '<i class="fas fa-sync-alt me-1"></i>Auto Refresh';
+    }
 }
 
 // Initialize charts when page loads
@@ -260,6 +389,18 @@ document.addEventListener('DOMContentLoaded', function() {
     if (urlParams.get('status')) {
         document.getElementById('statusFilter').value = urlParams.get('status');
     }
+    
+    // Start auto-refresh
+    startAutoRefresh();
+    
+    // Stop auto-refresh when page is hidden, resume when visible
+    document.addEventListener('visibilitychange', function() {
+        if (document.hidden) {
+            stopAutoRefresh();
+        } else {
+            startAutoRefresh();
+        }
+    });
 });
 </script>
 {% endblock %}

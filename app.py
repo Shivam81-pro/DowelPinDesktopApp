@@ -580,6 +580,132 @@ def reports():
         status_filter=status_filter
     )
 
+@app.route('/api/reports/data')
+def get_reports_data():
+    """API endpoint to fetch report data dynamically"""
+    guard = require_login()
+    if guard:
+        return guard
+    
+    # Get filter parameters
+    from_date = request.args.get('from_date', '')
+    to_date = request.args.get('to_date', '')
+    status_filter = request.args.get('status', '')
+    
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    summary = {}
+    
+    # Build where conditions for filtering
+    where_conditions = []
+    params = []
+    
+    if from_date:
+        where_conditions.append("o.order_date >= ?")
+        params.append(from_date)
+    if to_date:
+        where_conditions.append("o.order_date <= ?")
+        params.append(to_date)
+    if status_filter:
+        where_conditions.append("o.status = ?")
+        params.append(status_filter)
+    
+    where_clause = "WHERE " + " AND ".join(where_conditions) if where_conditions else ""
+    
+    # Summary cards
+    cursor.execute('SELECT COUNT(*) FROM clients')
+    summary['total_clients'] = cursor.fetchone()[0]
+    
+    # Filtered orders summary
+    if where_conditions:
+        cursor.execute(f"SELECT COUNT(*), COALESCE(SUM(total_amount),0) FROM orders o {where_clause}", params)
+    else:
+        cursor.execute('SELECT COUNT(*), COALESCE(SUM(total_amount),0) FROM orders')
+    row = cursor.fetchone()
+    summary['total_orders'] = row[0]
+    summary['total_revenue'] = row[1]
+    cursor.execute('SELECT COUNT(*) FROM inventory')
+    summary['total_inventory'] = cursor.fetchone()[0]
+
+    # Revenue over time (by month) - with filters
+    if where_conditions:
+        cursor.execute(f"""
+            SELECT strftime('%Y-%m', o.order_date) as ym, COALESCE(SUM(o.total_amount),0)
+            FROM orders o
+            {where_clause}
+            GROUP BY ym
+            ORDER BY ym
+        """, params)
+    else:
+        cursor.execute("""
+            SELECT strftime('%Y-%m', order_date) as ym, COALESCE(SUM(total_amount),0)
+            FROM orders
+            GROUP BY ym
+            ORDER BY ym
+        """)
+    revenue_series = cursor.fetchall()
+
+    # Order status distribution - with filters
+    if where_conditions:
+        cursor.execute(f"SELECT o.status, COUNT(*) FROM orders o {where_clause} GROUP BY o.status", params)
+    else:
+        cursor.execute("SELECT status, COUNT(*) FROM orders GROUP BY status")
+    status_dist = cursor.fetchall()
+
+    # Inventory usage (received vs used by month)
+    cursor.execute("""
+        SELECT strftime('%Y-%m', date) as ym,
+               COALESCE(SUM(received_kg),0),
+               COALESCE(SUM(used_kg),0)
+        FROM inventory
+        GROUP BY ym
+        ORDER BY ym
+    """)
+    inventory_series = cursor.fetchall()
+
+    # Recent orders - with filters
+    if where_conditions:
+        cursor.execute(f'''
+            SELECT o.id, c.name as client_name, o.total_amount, o.status, o.order_date
+            FROM orders o
+            JOIN clients c ON c.id = o.client_id
+            {where_clause}
+            ORDER BY o.order_date DESC
+            LIMIT 10
+        ''', params)
+    else:
+        cursor.execute('''
+            SELECT o.id, c.name as client_name, o.total_amount, o.status, o.order_date
+            FROM orders o
+            JOIN clients c ON c.id = o.client_id
+            ORDER BY o.order_date DESC
+            LIMIT 10
+        ''')
+    recent_orders = cursor.fetchall()
+
+    # Low stock products
+    cursor.execute('''
+        SELECT id, size, current_stock, min_stock
+        FROM products
+        WHERE current_stock <= min_stock
+        ORDER BY current_stock ASC
+        LIMIT 10
+    ''')
+    low_stock = cursor.fetchall()
+    conn.close()
+
+    return jsonify({
+        'success': True,
+        'data': {
+            'summary': summary,
+            'revenue_series': [list(row) for row in revenue_series],
+            'status_dist': [list(row) for row in status_dist],
+            'inventory_series': [list(row) for row in inventory_series],
+            'recent_orders': [list(row) for row in recent_orders],
+            'low_stock': [list(row) for row in low_stock]
+        }
+    })
+
 @app.route('/api/reports/export.csv')
 def export_reports_csv():
     guard = require_login()
