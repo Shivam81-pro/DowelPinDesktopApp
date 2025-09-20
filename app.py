@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime, date, timedelta
 import random
 import os
+<<<<<<< HEAD
 from reportlab.lib.pagesizes import letter, A4
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -12,6 +13,8 @@ from reportlab.lib.units import inch
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from io import BytesIO
+=======
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 
 app = Flask(__name__)
 app.secret_key = 'your-secret-key-here'
@@ -459,6 +462,7 @@ def reports():
     guard = require_login()
     if guard:
         return guard
+<<<<<<< HEAD
     
     # Get filter parameters
     from_date = request.args.get('from_date', '')
@@ -494,12 +498,22 @@ def reports():
         cursor.execute(f"SELECT COUNT(*), COALESCE(SUM(total_amount),0) FROM orders o {where_clause}", params)
     else:
         cursor.execute('SELECT COUNT(*), COALESCE(SUM(total_amount),0) FROM orders')
+=======
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    summary = {}
+    # Summary cards
+    cursor.execute('SELECT COUNT(*) FROM clients')
+    summary['total_clients'] = cursor.fetchone()[0]
+    cursor.execute('SELECT COUNT(*), COALESCE(SUM(total_amount),0) FROM orders')
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
     row = cursor.fetchone()
     summary['total_orders'] = row[0]
     summary['total_revenue'] = row[1]
     cursor.execute('SELECT COUNT(*) FROM inventory')
     summary['total_inventory'] = cursor.fetchone()[0]
 
+<<<<<<< HEAD
     # Revenue over time (by month) - with filters
     if where_conditions:
         cursor.execute(f"""
@@ -523,6 +537,19 @@ def reports():
         cursor.execute(f"SELECT o.status, COUNT(*) FROM orders o {where_clause} GROUP BY o.status", params)
     else:
         cursor.execute("SELECT status, COUNT(*) FROM orders GROUP BY status")
+=======
+    # Revenue over time (by month)
+    cursor.execute("""
+        SELECT strftime('%Y-%m', order_date) as ym, COALESCE(SUM(total_amount),0)
+        FROM orders
+        GROUP BY ym
+        ORDER BY ym
+    """)
+    revenue_series = cursor.fetchall()
+
+    # Order status distribution
+    cursor.execute("SELECT status, COUNT(*) FROM orders GROUP BY status")
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
     status_dist = cursor.fetchall()
 
     # Inventory usage (received vs used by month)
@@ -536,6 +563,7 @@ def reports():
     """)
     inventory_series = cursor.fetchall()
 
+<<<<<<< HEAD
     # Recent orders - with filters
     if where_conditions:
         cursor.execute(f'''
@@ -554,6 +582,16 @@ def reports():
             ORDER BY o.order_date DESC
             LIMIT 10
         ''')
+=======
+    # Recent orders
+    cursor.execute('''
+        SELECT o.id, c.name as client_name, o.total_amount, o.status, o.order_date
+        FROM orders o
+        JOIN clients c ON c.id = o.client_id
+        ORDER BY o.order_date DESC
+        LIMIT 10
+    ''')
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
     recent_orders = cursor.fetchall()
 
     # Low stock products
@@ -574,6 +612,7 @@ def reports():
         status_dist=status_dist,
         inventory_series=inventory_series,
         recent_orders=recent_orders,
+<<<<<<< HEAD
         low_stock=low_stock,
         from_date=from_date,
         to_date=to_date,
@@ -706,6 +745,11 @@ def get_reports_data():
         }
     })
 
+=======
+        low_stock=low_stock
+    )
+
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 @app.route('/api/reports/export.csv')
 def export_reports_csv():
     guard = require_login()
@@ -723,6 +767,7 @@ def export_reports_csv():
     csv_data = "\n".join(csv_lines)
     return app.response_class(csv_data, mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=low_stock.csv'})
 
+<<<<<<< HEAD
 @app.route('/api/reports/export.pdf')
 def export_reports_pdf():
     guard = require_login()
@@ -931,6 +976,8 @@ def export_reports_pdf():
         headers={'Content-Disposition': 'attachment; filename=business_report.pdf'}
     )
 
+=======
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 @app.route('/api/add_worker', methods=['POST'])
 def add_worker():
     try:
@@ -1160,6 +1207,7 @@ def delete_order(order_id):
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)})
 
+<<<<<<< HEAD
 @app.route('/api/update_order_status/<order_id>', methods=['PUT'])
 def update_order_status(order_id):
     try:
@@ -1251,6 +1299,8 @@ def update_order(order_id):
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)})
 
+=======
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 @app.route('/api/delete_inventory/<inventory_id>', methods=['DELETE'])
 def delete_inventory(inventory_id):
     try:
@@ -1299,6 +1349,7 @@ def get_products():
     conn.close()
     return jsonify([{'id': p['id'], 'size': p['size'], 'price': p['price_per_kg']} for p in products])
 
+<<<<<<< HEAD
 @app.route('/api/get_order/<order_id>')
 def get_order(order_id):
     try:
@@ -1315,6 +1366,8 @@ def get_order(order_id):
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)})
 
+=======
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 if __name__ == '__main__':
     init_db()
     ensure_schema_upgrades()

@@ -19,13 +19,17 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+<<<<<<< HEAD
 MANIFEST
+=======
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 
 # Virtual Environment
 venv/
 env/
 ENV/
 
+<<<<<<< HEAD
 # IDE
 .vscode/
 .idea/
@@ -47,11 +51,14 @@ yarn-error.log*
 dist/
 build/
 
+=======
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 # Database
 *.db
 *.sqlite
 *.sqlite3
 
+<<<<<<< HEAD
 # Logs
 *.log
 
@@ -65,3 +72,26 @@ build/
 # Temporary files
 *.tmp
 *.temp
+=======
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Node / Electron
+node_modules/
+dist/
+out/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Flask
+instance/
+.webassets-cache
+
+# Logs
+*.log
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa

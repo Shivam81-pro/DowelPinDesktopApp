@@ -1,35 +1,58 @@
 {% extends "base.html" %}
 {% block title %}Reports & Analytics{% endblock %}
 {% block content %}
+<<<<<<< HEAD
 <h1 class="mb-4"><i class="fas fa-chart-line me-2"></i>Reports & Analytics <span id="refreshIndicator" class="badge bg-success ms-2" style="display: none;"><i class="fas fa-sync-alt fa-spin me-1"></i>Updating...</span></h1>
+=======
+<h1 class="mb-4"><i class="fas fa-chart-line me-2"></i>Reports & Analytics</h1>
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 
 <div class="card mb-3">
   <div class="card-body">
     <form class="row g-3">
       <div class="col-md-3">
         <label class="form-label">Date From</label>
+<<<<<<< HEAD
         <input type="date" class="form-control" id="fromDate" value="{{ from_date or '' }}">
       </div>
       <div class="col-md-3">
         <label class="form-label">Date To</label>
         <input type="date" class="form-control" id="toDate" value="{{ to_date or '' }}">
+=======
+        <input type="date" class="form-control" id="fromDate">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Date To</label>
+        <input type="date" class="form-control" id="toDate">
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
       </div>
       <div class="col-md-3">
         <label class="form-label">Status</label>
         <select class="form-control" id="statusFilter">
           <option value="">All</option>
+<<<<<<< HEAD
           <option value="Pending" {{ 'selected' if status_filter == 'Pending' else '' }}>Pending</option>
           <option value="In Progress" {{ 'selected' if status_filter == 'In Progress' else '' }}>In Progress</option>
           <option value="Completed" {{ 'selected' if status_filter == 'Completed' else '' }}>Completed</option>
           <option value="Cancelled" {{ 'selected' if status_filter == 'Cancelled' else '' }}>Cancelled</option>
+=======
+          <option>Pending</option>
+          <option>In Progress</option>
+          <option>Completed</option>
+          <option>Cancelled</option>
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
         </select>
       </div>
       <div class="col-md-3 d-flex align-items-end">
         <button type="button" class="btn btn-primary me-2" onclick="applyFilters()"><i class="fas fa-filter me-1"></i>Apply</button>
+<<<<<<< HEAD
         <button type="button" class="btn btn-secondary me-2" onclick="resetFilters()"><i class="fas fa-undo me-1"></i>Reset</button>
         <button type="button" class="btn btn-info me-2" id="refreshToggle" onclick="toggleAutoRefresh()"><i class="fas fa-sync-alt me-1"></i>Auto Refresh</button>
         <a class="btn btn-success me-2" href="/api/reports/export.csv" id="csvExportLink"><i class="fas fa-file-csv me-1"></i>Export CSV</a>
         <a class="btn btn-danger" href="/api/reports/export.pdf" id="pdfExportLink"><i class="fas fa-file-pdf me-1"></i>Export PDF</a>
+=======
+        <a class="btn btn.SUCCESS" href="/api/reports/export.csv"><i class="fas fa-file-csv me-1"></i>Export CSV</a>
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
       </div>
     </form>
   </div>
@@ -68,7 +91,11 @@
     <div class="card">
       <div class="card-header">Recent Orders</div>
       <div class="card-body table-responsive">
+<<<<<<< HEAD
         <table class="table table-sm recent-orders">
+=======
+        <table class="table table-sm">
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
           <thead><tr><th>Order</th><th>Client</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
           <tbody>
             {% for o in recent_orders %}
@@ -89,7 +116,11 @@
     <div class="card">
       <div class="card-header">Low Stock Products</div>
       <div class="card-body table-responsive">
+<<<<<<< HEAD
         <table class="table table-sm low-stock">
+=======
+        <table class="table table-sm">
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
           <thead><tr><th>ID</th><th>Size</th><th>Stock</th><th>Min</th></tr></thead>
           <tbody>
             {% for p in low_stock %}
@@ -111,6 +142,7 @@
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
+<<<<<<< HEAD
 let revenueChart, statusChart, inventoryChart;
 let refreshInterval;
 
@@ -402,6 +434,20 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 });
+=======
+function applyFilters(){ showAlert('Filters applied (demo).', 'info'); }
+const revenueLabels = {{ revenue_series|map(attribute=0)|list|tojson }};
+const revenueData = {{ revenue_series|map(attribute=1)|list|tojson }};
+const statusLabels = {{ status_dist|map(attribute=0)|list|tojson }};
+const statusData = {{ status_dist|map(attribute=1)|list|tojson }};
+const invLabels = {{ inventory_series|map(attribute=0)|list|tojson }};
+const invReceived = {{ inventory_series|map(attribute=1)|list|tojson }};
+const invUsed = {{ inventory_series|map(attribute=2)|list|tojson }};
+
+new Chart(document.getElementById('revenueChart'), {type:'line',data:{labels:revenueLabels,datasets:[{label:'Revenue',data:revenueData,borderColor:'#3498db',backgroundColor:'rgba(52,152,219,0.3)'}]}});
+new Chart(document.getElementById('statusChart'), {type:'doughnut',data:{labels:statusLabels,datasets:[{data:statusData,backgroundColor:['#f1c40f','#3498db','#2ecc71','#e74c3c']}]} });
+new Chart(document.getElementById('inventoryChart'), {type:'bar',data:{labels:invLabels,datasets:[{label:'Received',data:invReceived,backgroundColor:'#2ecc71'},{label:'Used',data:invUsed,backgroundColor:'#e74c3c'}]}});
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 </script>
 {% endblock %}
 

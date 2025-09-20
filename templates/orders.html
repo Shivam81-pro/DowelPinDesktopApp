@@ -57,12 +57,18 @@
                         <td>₹{{ "%.2f"|format(order.price_per_kg) }}</td>
                         <td><strong>₹{{ "%.2f"|format(order.total_amount) }}</strong></td>
                         <td>
+<<<<<<< HEAD
                             <select class="form-select form-select-sm status-select" data-order-id="{{ order.id }}" style="min-width: 120px;">
                                 <option value="Pending" {{ 'selected' if order.status == 'Pending' else '' }}>Pending</option>
                                 <option value="In Progress" {{ 'selected' if order.status == 'In Progress' else '' }}>In Progress</option>
                                 <option value="Completed" {{ 'selected' if order.status == 'Completed' else '' }}>Completed</option>
                                 <option value="Cancelled" {{ 'selected' if order.status == 'Cancelled' else '' }}>Cancelled</option>
                             </select>
+=======
+                            <span class="badge bg-{{ 'success' if order.status == 'Completed' else 'warning' if order.status == 'In Progress' else 'secondary' if order.status == 'Pending' else 'danger' }}">
+                                {{ order.status }}
+                            </span>
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
                         </td>
                         <td>{{ order.order_date }}</td>
                         <td>{{ order.due_date or 'N/A' }}</td>
@@ -72,6 +78,7 @@
                             </span>
                         </td>
                         <td>
+<<<<<<< HEAD
                             <div class="btn-group" role="group">
                                 <button class="btn btn-sm btn-primary" onclick="editOrder('{{ order.id }}')" title="Edit Order">
                                     <i class="fas fa-edit"></i>
@@ -80,6 +87,11 @@
                                     <i class="fas fa-trash"></i>
                                 </button>
                             </div>
+=======
+                            <button class="btn btn-sm btn-danger" onclick="deleteOrder('{{ order.id }}', '{{ order.id }}')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
                         </td>
                     </tr>
                     {% endfor %}
@@ -144,6 +156,7 @@
         </div>
     </div>
 </div>
+<<<<<<< HEAD
 
 <!-- Edit Order Modal -->
 <div class="modal fade" id="editOrderModal" tabindex="-1">
@@ -192,6 +205,8 @@
         </div>
     </div>
 </div>
+=======
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 {% endblock %}
 
 {% block scripts %}
@@ -201,6 +216,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const dueDate = new Date();
     dueDate.setDate(dueDate.getDate() + 7);
     document.querySelector('input[name="due_date"]').value = dueDate.toISOString().split('T')[0];
+<<<<<<< HEAD
     
     // Add event listeners for status changes
     document.querySelectorAll('.status-select').forEach(select => {
@@ -208,6 +224,8 @@ document.addEventListener('DOMContentLoaded', function() {
             updateOrderStatus(this.dataset.orderId, this.value);
         });
     });
+=======
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 });
 
 function openAddOrderModal() {
@@ -303,6 +321,7 @@ function deleteOrder(orderId, orderIdDisplay) {
         });
     });
 }
+<<<<<<< HEAD
 
 function updateOrderStatus(orderId, newStatus) {
     fetch(`/api/update_order_status/${orderId}`, {
@@ -408,6 +427,8 @@ function updateOrder() {
         showModalError('editOrderModal', 'Error updating order: ' + error.message);
     });
 }
+=======
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 </script>
 {% endblock %}
 

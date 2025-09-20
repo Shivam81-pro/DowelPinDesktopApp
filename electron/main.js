@@ -24,7 +24,11 @@ function createWindow() {
 }
 
 function startFlask() {
+<<<<<<< HEAD
   let python = process.platform === 'win32' ? 'python' : 'python3';
+=======
+  let python = process.platform === 'win32' ? 'py' : 'python3';
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
   const env = Object.assign({}, process.env, { ELECTRON: '1', FLASK_PORT });
   flaskProcess = spawn(python, ['app.py'], { cwd: path.join(__dirname, '..'), env, stdio: 'inherit' });
   flaskProcess.on('exit', (code) => {
@@ -33,6 +37,7 @@ function startFlask() {
 }
 
 function createTray() {
+<<<<<<< HEAD
   try {
     const iconPath = path.join(__dirname, 'icons', 'png', 'icon.png');
     const image = nativeImage.createFromPath(iconPath);
@@ -51,6 +56,18 @@ function createTray() {
   } catch (error) {
     console.log('Tray icon not available, skipping tray creation');
   }
+=======
+  const iconPath = path.join(__dirname, 'icons', 'png', 'icon.png');
+  const image = nativeImage.createFromPath(iconPath);
+  tray = new Tray(image);
+  const contextMenu = Menu.buildFromTemplate([
+    { label: 'Show', click: () => { if (mainWindow) mainWindow.show(); } },
+    { label: 'Reload App', click: () => { if (mainWindow) mainWindow.reload(); } },
+    { label: 'Quit', click: () => { app.quit(); } }
+  ]);
+  tray.setToolTip('Dowel Pin Management');
+  tray.setContextMenu(contextMenu);
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 }
 
 app.whenReady().then(() => {
