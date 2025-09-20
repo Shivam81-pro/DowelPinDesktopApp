@@ -13,8 +13,6 @@ from reportlab.lib.units import inch
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from io import BytesIO
-=======
->>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
 
 app = Flask(__name__)
 app.secret_key = 'your-secret-key-here'
