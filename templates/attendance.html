@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Attendance - Dowel Pin Management System{% endblock %}
+{% block content %}
+<div class="row">
+  <div class="col-12 d-flex justify-content-between align-items-center mb-3">
+    <h1><i class="fas fa-calendar-check me-2"></i>Attendance</h1>
+    <div class="d-flex align-items-center">
+      <input type="date" class="form-control me-2" id="attDate" value="{{ selected_date }}" style="min-width: 200px;">
+      <button class="btn btn-primary" onclick="saveAttendance()"><i class="fas fa-save me-2"></i>Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">Mark Present / Absent</div>
+  <div class="card-body">
+    <div class="table-responsive">
+      <table class="table table-hover">
+        <thead>
+          <tr>
+            <th>Worker ID</th>
+            <th>Name</th>
+            <th>Department</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for w in workers %}
+          <tr>
+            <td><strong>{{ w.id }}</strong></td>
+            <td>{{ w.name }}</td>
+            <td>{{ w.department }}</td>
+            <td>
+              <div class="btn-group" role="group" aria-label="Attendance">
+                {% set st = status_map.get(w.id, '') %}
+                <button class="btn btn-sm btn-{{ 'success' if st=='Present' else 'outline-success' }}" data-worker="{{ w.id }}" data-status="Present" onclick="setStatus(this)">Present</button>
+                <button class="btn btn-sm btn-{{ 'danger' if st=='Absent' else 'outline-danger' }}" data-worker="{{ w.id }}" data-status="Absent" onclick="setStatus(this)">Absent</button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="card-footer d-flex justify-content-end">
+    <small class="text-muted">Changes are saved for the selected date.</small>
+  </div>
+ </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function setStatus(btn) {
+  const group = btn.parentElement;
+  group.querySelectorAll('button').forEach(b => {
+    b.classList.remove('btn-success','btn-danger');
+    b.classList.add('btn-outline-success','btn-outline-danger');
+  });
+  if (btn.dataset.status === 'Present') {
+    btn.classList.remove('btn-outline-success');
+    btn.classList.add('btn-success');
+    group.querySelector('[data-status="Absent"]').classList.remove('btn-danger');
+    group.querySelector('[data-status="Absent"]').classList.add('btn-outline-danger');
+  } else {
+    btn.classList.remove('btn-outline-danger');
+    btn.classList.add('btn-danger');
+    group.querySelector('[data-status="Present"]').classList.remove('btn-success');
+    group.querySelector('[data-status="Present"]').classList.add('btn-outline-success');
+  }
+}
+
+function collectEntries() {
+  const rows = Array.from(document.querySelectorAll('tbody tr'));
+  const entries = [];
+  rows.forEach(row => {
+    const workerId = row.querySelector('[data-worker]')?.dataset.worker;
+    const presentBtn = row.querySelector('[data-status="Present"]');
+    const absentBtn = row.querySelector('[data-status="Absent"]');
+    let status = '';
+    if (presentBtn.classList.contains('btn-success')) status = 'Present';
+    if (absentBtn.classList.contains('btn-danger')) status = 'Absent';
+    if (workerId && status) entries.push({ worker_id: workerId, status });
+  });
+  return entries;
+}
+
+function saveAttendance() {
+  const selectedDate = document.getElementById('attDate').value;
+  const entries = collectEntries();
+  fetch('/api/attendance/mark', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ date: selectedDate, entries })
+  })
+  .then(r => r.json())
+  .then(res => {
+    if (res.success) {
+      showAlert('Attendance saved', 'success');
+    } else {
+      showAlert(res.message || 'Failed to save', 'danger');
+    }
+  })
+  .catch(err => showAlert('Error: ' + err.message, 'danger'));
+}
+
+document.getElementById('attDate').addEventListener('change', function() {
+  const d = this.value;
+  const url = new URL(window.location.href);
+  url.searchParams.set('date', d);
+  window.location.href = url.toString();
+});
+</script>
+{% endblock %}
+
+

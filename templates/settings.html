@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Settings - Dowel Pin Management System{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8">
+    <div class="card mb-4">
+      <div class="card-header"><i class="fas fa-user-cog me-2"></i>Company Profile</div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data">
+        <div class="row g-3">
+          <div class="col-md-4 text-center">
+            <div class="avatar-circle mx-auto mb-2" style="width:100px;height:100px;">
+              {% if admin_user and admin_user['profile_photo'] %}
+              <img src="{{ admin_user['profile_photo'] }}" alt="Company">
+              {% else %}
+              <img src="https://via.placeholder.com/100" alt="Company">
+              {% endif %}
+            </div>
+            <input class="form-control" type="file" name="profile_photo" accept="image/*">
+            <p class="text-muted small mb-0 mt-1">Logo is used on PDF header.</p>
+          </div>
+          <div class="col-md-8 d-flex align-items-center">
+            <div>
+              <p class="mb-2"><strong>Company:</strong> Dhananjay and Company</p>
+              <a class="btn btn-outline-primary me-2" href="/reset_password"><i class="fas fa-key me-1"></i>Reset Password</a>
+              <a class="btn btn-outline-danger" href="/logout"><i class="fas fa-sign-out-alt me-1"></i>Logout</a>
+            </div>
+          </div>
+        </div>
+        </form>
+      </div>
+    </div>
+    <!-- Minimal settings per requirement -->
+  </div>
+</div>
+{% endblock %}
+
+

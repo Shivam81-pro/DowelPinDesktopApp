@@ -1,0 +1,97 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+<<<<<<< HEAD
+MANIFEST
+=======
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
+
+# Virtual Environment
+venv/
+env/
+ENV/
+
+<<<<<<< HEAD
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Electron
+dist/
+build/
+
+=======
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+<<<<<<< HEAD
+# Logs
+*.log
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Temporary files
+*.tmp
+*.temp
+=======
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Node / Electron
+node_modules/
+dist/
+out/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Flask
+instance/
+.webassets-cache
+
+# Logs
+*.log
+>>>>>>> 2be996ffdcd076a5c57d4031bbe9e769573d30fa

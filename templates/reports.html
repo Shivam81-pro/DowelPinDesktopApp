@@ -1,0 +1,413 @@
+{% extends "base.html" %}
+{% block title %}Reports & Analytics{% endblock %}
+{% block content %}
+<h1 class="mb-4"><i class="fas fa-chart-line me-2"></i>Reports & Analytics <span id="refreshIndicator" class="badge bg-success ms-2" style="display: none;"><i class="fas fa-sync-alt fa-spin me-1"></i>Updating...</span></h1>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form class="row g-3">
+      <div class="col-md-3">
+        <label class="form-label">Date From</label>
+        <input type="date" class="form-control" id="fromDate" value="{{ from_date or '' }}">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Date To</label>
+        <input type="date" class="form-control" id="toDate" value="{{ to_date or '' }}">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Status</label>
+        <select class="form-control" id="statusFilter">
+          <option value="">All</option>
+          <option value="Pending" {{ 'selected' if status_filter == 'Pending' else '' }}>Pending</option>
+          <option value="In Progress" {{ 'selected' if status_filter == 'In Progress' else '' }}>In Progress</option>
+          <option value="Completed" {{ 'selected' if status_filter == 'Completed' else '' }}>Completed</option>
+          <option value="Cancelled" {{ 'selected' if status_filter == 'Cancelled' else '' }}>Cancelled</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex align-items-end">
+        <button type="button" class="btn btn-primary me-2" onclick="applyFilters()"><i class="fas fa-filter me-1"></i>Apply</button>
+        <button type="button" class="btn btn-secondary me-2" onclick="resetFilters()"><i class="fas fa-undo me-1"></i>Reset</button>
+        <button type="button" class="btn btn-info me-2" id="refreshToggle" onclick="toggleAutoRefresh()"><i class="fas fa-sync-alt me-1"></i>Auto Refresh</button>
+        <a class="btn btn-danger" href="/api/reports/export.pdf" id="pdfExportLink"><i class="fas fa-file-pdf me-1"></i>Export PDF</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row mb-4">
+  <div class="col-md-3"><div class="stats-card"><h3>{{ summary.total_clients }}</h3><p>Total Clients</p></div></div>
+  <div class="col-md-3"><div class="stats-card"><h3>{{ summary.total_orders }}</h3><p>Total Orders</p></div></div>
+  <div class="col-md-3"><div class="stats-card"><h3>₹{{ '%.0f'|format(summary.total_revenue) }}</h3><p>Total Revenue</p></div></div>
+  <div class="col-md-3"><div class="stats-card"><h3>{{ summary.total_inventory }}</h3><p>Inventory Records</p></div></div>
+</div>
+
+<div class="row mb-4">
+  <div class="col-md-6">
+    <div class="card"><div class="card-header">Revenue Over Time</div><div class="card-body">
+      <canvas id="revenueChart" height="120"></canvas>
+    </div></div>
+  </div>
+  <div class="col-md-6">
+    <div class="card"><div class="card-header">Order Status Distribution</div><div class="card-body">
+      <canvas id="statusChart" height="120"></canvas>
+    </div></div>
+  </div>
+</div>
+
+<div class="row mb-4">
+  <div class="col-md-12">
+    <div class="card"><div class="card-header">Inventory Usage</div><div class="card-body">
+      <canvas id="inventoryChart" height="120"></canvas>
+    </div></div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-md-12 mb-3">
+    <div class="card">
+      <div class="card-header">Generate Reports (PDF)</div>
+      <div class="card-body">
+        <div class="d-flex flex-wrap gap-2">
+          <a class="btn btn-danger" href="/api/reports/export.pdf"><i class="fas fa-file-pdf me-1"></i>Business Summary PDF</a>
+          <a class="btn btn-danger" href="/api/reports/export.pdf?from_date={{ from_date }}&to_date={{ to_date }}&status={{ status_filter }}"><i class="fas fa-file-pdf me-1"></i>Orders PDF (filtered)</a>
+          <a class="btn btn-danger" href="/api/reports/export.pdf"><i class="fas fa-file-pdf me-1"></i>Inventory/Low Stock PDF</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header">Recent Orders</div>
+      <div class="card-body table-responsive">
+        <table class="table table-sm recent-orders">
+          <thead><tr><th>Order</th><th>Client</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+          <tbody>
+            {% for o in recent_orders %}
+            <tr>
+              <td>{{ o.id }}</td>
+              <td>{{ o.client_name }}</td>
+              <td>₹{{ '%.0f'|format(o.total_amount) }}</td>
+              <td>{{ o.status }}</td>
+              <td>{{ o.order_date }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header">Low Stock Products</div>
+      <div class="card-body table-responsive">
+        <table class="table table-sm low-stock">
+          <thead><tr><th>ID</th><th>Size</th><th>Stock</th><th>Min</th></tr></thead>
+          <tbody>
+            {% for p in low_stock %}
+            <tr>
+              <td>{{ p.id }}</td>
+              <td>{{ p.size }}</td>
+              <td>{{ p.current_stock }}</td>
+              <td>{{ p.min_stock }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+let revenueChart, statusChart, inventoryChart;
+let refreshInterval;
+
+// Initialize charts with data
+function initializeCharts() {
+    const revenueLabels = {{ revenue_series|map(attribute=0)|list|tojson }};
+    const revenueData = {{ revenue_series|map(attribute=1)|list|tojson }};
+    const statusLabels = {{ status_dist|map(attribute=0)|list|tojson }};
+    const statusData = {{ status_dist|map(attribute=1)|list|tojson }};
+    const invLabels = {{ inventory_series|map(attribute=0)|list|tojson }};
+    const invReceived = {{ inventory_series|map(attribute=1)|list|tojson }};
+    const invUsed = {{ inventory_series|map(attribute=2)|list|tojson }};
+
+    // Revenue Chart
+    const revenueCtx = document.getElementById('revenueChart').getContext('2d');
+    revenueChart = new Chart(revenueCtx, {
+        type: 'line',
+        data: {
+            labels: revenueLabels,
+            datasets: [{
+                label: 'Revenue (₹)',
+                data: revenueData,
+                borderColor: '#3498db',
+                backgroundColor: 'rgba(52,152,219,0.3)',
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: function(value) {
+                            return '₹' + value.toLocaleString();
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    // Status Chart
+    const statusCtx = document.getElementById('statusChart').getContext('2d');
+    statusChart = new Chart(statusCtx, {
+        type: 'doughnut',
+        data: {
+            labels: statusLabels,
+            datasets: [{
+                data: statusData,
+                backgroundColor: ['#f1c40f', '#3498db', '#2ecc71', '#e74c3c']
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            }
+        }
+    });
+
+    // Inventory Chart
+    const inventoryCtx = document.getElementById('inventoryChart').getContext('2d');
+    inventoryChart = new Chart(inventoryCtx, {
+        type: 'bar',
+        data: {
+            labels: invLabels,
+            datasets: [{
+                label: 'Received (kg)',
+                data: invReceived,
+                backgroundColor: '#2ecc71'
+            }, {
+                label: 'Used (kg)',
+                data: invUsed,
+                backgroundColor: '#e74c3c'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+}
+
+// Function to fetch updated report data
+async function fetchReportData() {
+    const fromDate = document.getElementById('fromDate').value;
+    const toDate = document.getElementById('toDate').value;
+    const status = document.getElementById('statusFilter').value;
+    
+    let params = [];
+    if (fromDate) params.push(`from_date=${fromDate}`);
+    if (toDate) params.push(`to_date=${toDate}`);
+    if (status) params.push(`status=${status}`);
+    
+    const queryString = params.length > 0 ? '?' + params.join('&') : '';
+    
+    // Show refresh indicator
+    const indicator = document.getElementById('refreshIndicator');
+    if (indicator) indicator.style.display = 'inline-block';
+    
+    try {
+        const response = await fetch('/api/reports/data' + queryString);
+        const result = await response.json();
+        
+        if (result.success) {
+            updateReportData(result.data);
+        }
+    } catch (error) {
+        console.error('Error fetching report data:', error);
+    } finally {
+        // Hide refresh indicator
+        if (indicator) indicator.style.display = 'none';
+    }
+}
+
+// Function to update all report data dynamically
+function updateReportData(data) {
+    // Update summary cards
+    document.querySelector('.stats-card:nth-child(1) h3').textContent = data.summary.total_clients;
+    document.querySelector('.stats-card:nth-child(2) h3').textContent = data.summary.total_orders;
+    document.querySelector('.stats-card:nth-child(3) h3').textContent = '₹' + Math.round(data.summary.total_revenue).toLocaleString();
+    document.querySelector('.stats-card:nth-child(4) h3').textContent = data.summary.total_inventory;
+    
+    // Update revenue chart
+    if (revenueChart) {
+        revenueChart.data.labels = data.revenue_series.map(row => row[0]);
+        revenueChart.data.datasets[0].data = data.revenue_series.map(row => row[1]);
+        revenueChart.update();
+    }
+    
+    // Update status chart
+    if (statusChart) {
+        statusChart.data.labels = data.status_dist.map(row => row[0]);
+        statusChart.data.datasets[0].data = data.status_dist.map(row => row[1]);
+        statusChart.update();
+    }
+    
+    // Update inventory chart
+    if (inventoryChart) {
+        inventoryChart.data.labels = data.inventory_series.map(row => row[0]);
+        inventoryChart.data.datasets[0].data = data.inventory_series.map(row => row[1]);
+        inventoryChart.data.datasets[1].data = data.inventory_series.map(row => row[2]);
+        inventoryChart.update();
+    }
+    
+    // Update recent orders table
+    const recentOrdersBody = document.querySelector('.recent-orders tbody');
+    if (recentOrdersBody) {
+        recentOrdersBody.innerHTML = '';
+        data.recent_orders.forEach(order => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${order[0]}</td>
+                <td>${order[1]}</td>
+                <td>₹${Math.round(order[2]).toLocaleString()}</td>
+                <td>${order[3]}</td>
+                <td>${order[4]}</td>
+            `;
+            recentOrdersBody.appendChild(row);
+        });
+    }
+    
+    // Update low stock table
+    const lowStockBody = document.querySelector('.low-stock tbody');
+    if (lowStockBody) {
+        lowStockBody.innerHTML = '';
+        data.low_stock.forEach(product => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${product[0]}</td>
+                <td>${product[1]}</td>
+                <td>${product[2]}</td>
+                <td>${product[3]}</td>
+            `;
+            lowStockBody.appendChild(row);
+        });
+    }
+}
+
+function applyFilters() {
+    const fromDate = document.getElementById('fromDate').value;
+    const toDate = document.getElementById('toDate').value;
+    const status = document.getElementById('statusFilter').value;
+    
+    const pdfLink = document.getElementById('pdfExportLink');
+    
+    let params = [];
+    if (fromDate) params.push(`from_date=${fromDate}`);
+    if (toDate) params.push(`to_date=${toDate}`);
+    if (status) params.push(`status=${status}`);
+    
+    const queryString = params.length > 0 ? '?' + params.join('&') : '';
+    pdfLink.href = '/api/reports/export.pdf' + queryString;
+    
+    // Update data dynamically instead of reloading page
+    fetchReportData();
+}
+
+function resetFilters() {
+    document.getElementById('fromDate').value = '';
+    document.getElementById('toDate').value = '';
+    document.getElementById('statusFilter').value = '';
+    
+    document.getElementById('pdfExportLink').href = '/api/reports/export.pdf';
+    
+    // Update data dynamically instead of reloading page
+    fetchReportData();
+}
+
+// Start auto-refresh mechanism
+function startAutoRefresh() {
+    // Refresh every 30 seconds
+    refreshInterval = setInterval(fetchReportData, 30000);
+    updateRefreshButton(true);
+}
+
+// Stop auto-refresh mechanism
+function stopAutoRefresh() {
+    if (refreshInterval) {
+        clearInterval(refreshInterval);
+        refreshInterval = null;
+    }
+    updateRefreshButton(false);
+}
+
+// Toggle auto-refresh
+function toggleAutoRefresh() {
+    if (refreshInterval) {
+        stopAutoRefresh();
+    } else {
+        startAutoRefresh();
+    }
+}
+
+// Update refresh button appearance
+function updateRefreshButton(isActive) {
+    const button = document.getElementById('refreshToggle');
+    if (isActive) {
+        button.classList.remove('btn-info');
+        button.classList.add('btn-success');
+        button.innerHTML = '<i class="fas fa-pause me-1"></i>Stop Auto';
+    } else {
+        button.classList.remove('btn-success');
+        button.classList.add('btn-info');
+        button.innerHTML = '<i class="fas fa-sync-alt me-1"></i>Auto Refresh';
+    }
+}
+
+// Initialize charts when page loads
+document.addEventListener('DOMContentLoaded', function() {
+    initializeCharts();
+    
+    // Set current filter values from URL
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('from_date')) {
+        document.getElementById('fromDate').value = urlParams.get('from_date');
+    }
+    if (urlParams.get('to_date')) {
+        document.getElementById('toDate').value = urlParams.get('to_date');
+    }
+    if (urlParams.get('status')) {
+        document.getElementById('statusFilter').value = urlParams.get('status');
+    }
+    
+    // Start auto-refresh
+    startAutoRefresh();
+    
+    // Stop auto-refresh when page is hidden, resume when visible
+    document.addEventListener('visibilitychange', function() {
+        if (document.hidden) {
+            stopAutoRefresh();
+        } else {
+            startAutoRefresh();
+        }
+    });
+});
+</script>
+{% endblock %}
+
